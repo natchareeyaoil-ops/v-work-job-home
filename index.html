@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>V-Work — แพลตฟอร์มงานและบริการชุมชน</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans max-w-lg mx-auto pb-24">
+
+  <!-- Header & Search Bar -->
+  <header class="bg-emerald-800 text-white p-4 rounded-b-3xl shadow-md sticky top-0 z-30 space-y-3">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-white text-emerald-800 font-black flex items-center justify-center text-lg shadow">
+          V
+        </div>
+        <div>
+          <h1 class="font-bold text-base leading-tight">V-Work ชุมชน</h1>
+          <p class="text-[11px] text-emerald-200">หางาน • จ้างช่าง • เรซูเม่ • ตลาดชุมชน</p>
+        </div>
+      </div>
+
+      <!-- ปุ่มเปิดเมนูลงประกาศ -->
+      <button onclick="openPostModal()" class="bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold text-xs px-3.5 py-2 rounded-xl shadow-md transition flex items-center gap-1">
+        <span>➕</span> ลงประกาศ
+      </button>
+    </div>
+
+    <!-- ช่องค้นหา -->
+    <div class="relative">
+      <input type="text" id="searchInput" oninput="applyFilters()" placeholder="ค้นหาตำแหน่งงาน, ช่าง, ทักษะผู้สมัคร, พื้นที่..." class="w-full rounded-xl pl-9 pr-4 py-2 text-xs text-slate-800 bg-white focus:outline-none shadow-inner">
+      <span class="absolute left-3 top-2 text-slate-400 text-sm">🔍</span>
+    </div>
+
+    <!-- แถบเลือก 5 หมวดหมู่หลัก -->
+    <div class="flex gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+      <button onclick="switchTab('employer')" id="tab-employer" class="tab-btn bg-white text-emerald-900 font-bold text-xs px-3.5 py-2 rounded-xl whitespace-nowrap shadow-sm transition">
+        🏢 งานประจำ / พาร์ทไทม์
+      </button>
+      <button onclick="switchTab('daily')" id="tab-daily" class="tab-btn bg-emerald-700/70 text-emerald-100 font-semibold text-xs px-3.5 py-2 rounded-xl whitespace-nowrap transition">
+        🛠️ รับจ้างทั่วไป / ช่าง
+      </button>
+      <button onclick="switchTab('workers')" id="tab-workers" class="tab-btn bg-emerald-700/70 text-emerald-100 font-semibold text-xs px-3.5 py-2 rounded-xl whitespace-nowrap transition">
+        📄 คนหางาน / เรซูเม่
+      </button>
+      <button onclick="switchTab('market')" id="tab-market" class="tab-btn bg-emerald-700/70 text-emerald-100 font-semibold text-xs px-3.5 py-2 rounded-xl whitespace-nowrap transition">
+        🛍️ ซื้อขาย / ตลาด
+      </button>
+      <button onclick="switchTab('mlm')" id="tab-mlm" class="tab-btn bg-emerald-700/70 text-emerald-100 font-semibold text-xs px-3.5 py-2 rounded-xl whitespace-nowrap transition">
+        🤝 กลุ่มธุรกิจ / เครือข่าย
+      </button>
+    </div>
+  </header>
+
+  <!-- ตัวกรองย่อย (เฉพาะงานด่วน / ทั้งหมด) -->
+  <div class="px-4 pt-3 pb-1 flex items-center justify-between">
+    <p id="feedCountLabel" class="text-xs font-bold text-slate-600">กำลังโหลดรายการ...</p>
+    <label id="urgentFilterBox" class="flex items-center gap-1.5 text-xs font-bold text-red-600 bg-white px-2.5 py-1 rounded-lg border border-red-200 cursor-pointer shadow-sm">
+      <input type="checkbox" id="urgentOnlyToggle" onchange="applyFilters()" class="rounded text-red-600">
+      <span>🚨 เฉพาะงานด่วน</span>
+    </label>
+  </div>
+
+  <!-- พื้นที่แสดงการ์ดรายการ (Feed Container) -->
+  <main id="feedContainer" class="p-4 space-y-3.5">
+    <div class="bg-white p-5 rounded-2xl shadow-sm text-center text-xs text-slate-400 animate-pulse">
+      กำลังดึงข้อมูลประกาศล่าสุดจาก V-Work...
+    </div>
+  </main>
+
+  <!-- Modal เลือกประเภทการลงประกาศ (ลิงก์ไปยังแต่ละ Vercel Project) -->
+  <div id="postModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-end sm:items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-3 shadow-xl">
+      <div class="flex items-center justify-between border-b pb-2.5">
+        <h2 class="font-bold text-sm text-slate-900">เลือกประเภทประกาศที่ต้องการโพสต์</h2>
+        <button onclick="closePostModal()" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-1 gap-2.5 text-xs">
+        <!-- เปลี่ยน URL เป็นโดเมนของแต่ละ Vercel Project ที่คุณสร้างไว้ -->
+        <a href="https://v-work-post-employer.vercel.app" class="flex items-center gap-3 p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 transition">
+          <span class="text-2xl">🏢</span>
+          <div>
+            <p class="font-bold text-emerald-950">ประกาศรับสมัครงาน / จ้างเหมา (ฝั่งนายจ้าง)</p>
+            <p class="text-[11px] text-emerald-700">ลงประกาศฟรี! รับพนักงานประจำ พาร์ทไทม์ หรือจ้างเหมา</p>
+          </div>
+        </a>
+
+        <a href="https://post-freelancer.vercel.app" class="flex items-center gap-3 p-3 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100 transition">
+          <span class="text-2xl">🛠️</span>
+          <div>
+            <p class="font-bold text-blue-950">ลงโปรไฟล์รับจ้างทั่วไป / ช่าง / ฟรีแลนซ์</p>
+            <p class="text-[11px] text-blue-700">สร้างหน้าร้านบริการ โชว์ผลงาน รับงานผ่านระบบปลอดภัย</p>
+          </div>
+        </a>
+
+        <a href="https://v-work-post-worker-resume.vercel.app" class="flex items-center gap-3 p-3 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 transition">
+          <span class="text-2xl">📄</span>
+          <div>
+            <p class="font-bold text-amber-950">ฝากประวัติหางาน (ฝั่งผู้สมัครงาน)</p>
+            <p class="text-[11px] text-amber-700">ลงเรซูเม่ไว้ในระบบ ให้นายจ้างในพื้นที่ค้นหาและติดต่อกลับ</p>
+          </div>
+        </a>
+
+        <a href="https://v-work-post-selling.vercel.app" class="flex items-center gap-3 p-3 rounded-xl border border-purple-200 bg-purple-50/70 hover:bg-purple-100 transition">
+          <span class="text-2xl">🛍️</span>
+          <div>
+            <p class="font-bold text-purple-950">ลงขายสินค้า / ผลผลิตเกษตร / กลุ่มธุรกิจ</p>
+            <p class="text-[11px] text-purple-700">โพสต์ขายของในชุมชน หรือประชาสัมพันธ์กลุ่มธุรกิจเครือข่าย</p>
+          </div>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-white border-t border-slate-200 px-6 py-2 flex justify-between items-center text-[11px] z-30 shadow-lg">
+    <button onclick="window.scrollTo({top:0, behavior:'smooth'})" class="flex flex-col items-center text-emerald-700 font-bold">
+      <span class="text-lg">🏠</span>
+      <span>หน้าหลัก</span>
+    </button>
+    <button onclick="openPostModal()" class="flex flex-col items-center text-slate-500 hover:text-emerald-700 font-semibold">
+      <span class="text-lg">➕</span>
+      <span>ลงประกาศ</span>
+    </button>
+    <a href="https://v-work-mypost.vercel.app" class="flex flex-col items-center text-slate-500 hover:text-emerald-700 font-semibold">
+      <span class="text-lg">📋</span>
+      <span>จัดการประกาศ</span>
+    </a>
+  </nav>
+
+  <script>
+    const SUPABASE_URL = "https://emlwreaxrgglocaizqvv.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_UAJTr8P8hIMhh5XM1N6vJg_LM5qDIQN";
+    const LIFF_ID = "2012374642-4i6Kd649";
+
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentTab = 'employer';
+    let allItems = [];
+
+    window.onload = async function() {
+      try {
+        if (typeof liff !== 'undefined') {
+          await liff.init({ liffId: LIFF_ID }).catch(() => {});
+        }
+      } catch (e) {}
+      await fetchAllData();
+    };
+
+    async function fetchAllData() {
+      const container = document.getElementById('feedContainer');
+      try {
+        const [{ data: empData }, { data: jobsData }, { data: resumesData }] = await Promise.all([
+          supabaseClient.from('employer').select('*').eq('status', 'open').order('created_at', { ascending: false }),
+          supabaseClient.from('jobs').select('*').eq('status', 'open').order('created_at', { ascending: false }),
+          supabaseClient.from('worker_resumes').select('*').eq('status', 'open').order('created_at', { ascending: false })
+        ]);
+
+        const normalizedEmp = (empData || []).map(item => ({
+          ...item,
+          _source: 'employer',
+          _categoryTab: item.post_type === 'daily' ? 'daily' : 'employer'
+        }));
+
+        const normalizedJobs = (jobsData || []).map(item => ({
+          ...item,
+          _source: 'jobs',
+          _categoryTab: ['market', 'mlm'].includes(item.post_type) ? item.post_type : 'daily'
+        }));
+
+        const normalizedResumes = (resumesData || []).map(item => ({
+          ...item,
+          _source: 'worker_resumes',
+          _categoryTab: 'workers',
+          is_urgent: false
+        }));
+
+        allItems = [...normalizedEmp, ...normalizedJobs, ...normalizedResumes].sort((a, b) => {
+          if (a.is_urgent && !b.is_urgent) return -1;
+          if (!a.is_urgent && b.is_urgent) return 1;
+          return new Date(b.created_at) - new Date(a.created_at);
+        });
+
+        applyFilters();
+      } catch (err) {
+        container.innerHTML = `<div class="bg-red-50 text-red-700 p-4 rounded-xl text-xs text-center">เกิดข้อผิดพลาดในการโหลดข้อมูล: ${err.message}</div>`;
+      }
+    }
+
+    function switchTab(tabName) {
+      currentTab = tabName;
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = "tab-btn bg-emerald-700/70 text-emerald-100 font-semibold text-xs px-3.5 py-2 rounded-xl whitespace-nowrap transition";
+      });
+      const activeBtn = document.getElementById(`tab-${tabName}`);
+      if (activeBtn) {
+        activeBtn.className = "tab-btn bg-white text-emerald-900 font-bold text-xs px-3.5 py-2 rounded-xl whitespace-nowrap shadow-sm transition";
+      }
+
+      const urgentBox = document.getElementById('urgentFilterBox');
+      if (tabName === 'workers') {
+        urgentBox.classList.add('hidden');
+      } else {
+        urgentBox.classList.remove('hidden');
+      }
+
+      applyFilters();
+    }
+
+    function applyFilters() {
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+      const urgentOnly = document.getElementById('urgentOnlyToggle').checked;
+
+      const filtered = allItems.filter(item => {
+        if (item._categoryTab !== currentTab) return false;
+        if (currentTab !== 'workers' && urgentOnly && !item.is_urgent) return false;
+
+        if (keyword) {
+          const searchPool = item._source === 'worker_resumes'
+            ? `${item.job_title || ''} ${item.real_name || ''} ${item.nickname || ''} ${item.edu_level || ''} ${item.edu_major || ''} ${item.skills || ''} ${item.address_text || ''}`.toLowerCase()
+            : `${item.title || ''} ${item.company_name || ''} ${item.contact_name || ''} ${item.job_type || ''} ${item.address_text || ''} ${item.short_description || ''} ${(item.tags || []).join(' ')}`.toLowerCase();
+
+          if (!searchPool.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('feedCountLabel').innerText = `พบ ${filtered.length} รายการในหมวดนี้`;
+      renderFeed(filtered);
+    }
+
+    function formatSalary(item) {
+      if (item._source === 'jobs') {
+        return item.price_rate || (item.budget > 0 ? `เริ่มต้น ${Number(item.budget).toLocaleString()} ฿` : 'ตามตกลง');
+      }
+      if (item.show_salary === false) return 'ตามตกลง';
+      if (item.salary_min && item.salary_max) return `${Number(item.salary_min).toLocaleString()} - ${Number(item.salary_max).toLocaleString()} ฿`;
+      if (item.salary_min) return `เริ่มต้น ${Number(item.salary_min).toLocaleString()} ฿`;
+      if (item.budget > 0) return `${Number(item.budget).toLocaleString()} ฿`;
+      return 'ตามตกลง';
+    }
+
+    function renderWorkerCard(item) {
+      const fullName = `${item.name_prefix || ''}${item.real_name || 'ผู้สมัครงาน'}${item.nickname ? ` (${item.nickname})` : ''}`;
+      const expectedPay = Number(item.expected_salary) > 0 ? `${Number(item.expected_salary).toLocaleString()} ฿` : 'ตามตกลง';
+      const ageGenderText = [item.gender, item.age ? `${item.age} ปี` : ''].filter(Boolean).join(' • ');
+      const eduText = [item.edu_level, item.edu_major].filter(Boolean).join(' - ') || 'ไม่ระบุวุฒิการศึกษา';
+
+      return `
+        <article class="bg-white p-4 rounded-2xl shadow-sm border border-amber-200/80 space-y-2.5">
+          <div class="flex items-start gap-3">
+            <div class="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 overflow-hidden flex items-center justify-center shrink-0">
+              ${item.profile_image_url ? `<img src="${item.profile_image_url}" class="w-full h-full object-cover">` : `<span class="text-2xl">👤</span>`}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-1 mb-0.5">
+                <span class="bg-amber-100 text-amber-900 text-[10px] font-bold px-2 py-0.5 rounded-md">${item.job_term || 'งานประจำ'}</span>
+                ${item.id_card_doc_url ? `<span class="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-md">✅ ยืนยันตัวตนแล้ว</span>` : ''}
+              </div>
+              <h2 class="font-bold text-sm text-slate-900 leading-snug truncate">${item.job_title || 'ผู้สมัครงานทั่วไป'}</h2>
+              <p class="text-[11px] text-slate-600 font-semibold">${fullName} ${ageGenderText ? `<span class="text-slate-400 font-normal">(${ageGenderText})</span>` : ''}</p>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 space-y-1 text-xs">
+            <div class="flex justify-between items-center">
+              <span class="text-slate-500">💰 เงินเดือนคาดหวัง:</span>
+              <span class="font-bold text-emerald-700">${expectedPay}</span>
+            </div>
+            <div class="flex justify-between items-start gap-2">
+              <span class="text-slate-500 shrink-0">🎓 การศึกษา:</span>
+              <span class="text-slate-700 text-right line-clamp-1">${eduText}</span>
+            </div>
+            <div class="flex justify-between items-start gap-2">
+              <span class="text-slate-500 shrink-0">📍 พื้นที่:</span>
+              <span class="text-slate-700 text-right line-clamp-1">${item.address_text || 'ไม่ระบุพื้นที่'}</span>
+            </div>
+          </div>
+
+          ${item.skills ? `<p class="text-[11px] text-blue-800 bg-blue-50/70 px-2.5 py-1.5 rounded-lg border border-blue-100 line-clamp-1"><strong>🏷️ ทักษะ:</strong> ${item.skills}</p>` : ''}
+
+          <div class="pt-1 flex items-center gap-2">
+            <a href="detail.html?source=worker_resumes&id=${item.id}" class="flex-1 bg-amber-600 hover:bg-amber-700 text-white text-center font-bold py-2 rounded-xl text-xs shadow-sm transition">
+              📄 ดูเรซูเม่เต็ม & ติดต่อผู้สมัคร
+            </a>
+            <button onclick='shareToLine({id: "${item.id}", source: "worker_resumes", title: "เรซูเม่: ${item.job_title}", org: "${fullName}", pay: "${expectedPay}"})' class="bg-[#06C755] hover:bg-[#05b34c] text-white font-bold px-3 py-2 rounded-xl text-xs shadow-sm transition shrink-0">
+              LINE
+            </button>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderFeed(items) {
+      const container = document.getElementById('feedContainer');
+      if (items.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-2">
+            <p class="text-2xl">📭</p>
+            <p class="font-bold text-sm text-slate-700">ยังไม่มีรายการในหมวดหมู่นี้</p>
+            <p class="text-xs text-slate-400">กดปุ่ม "+ ลงประกาศ" ด้านบนเพื่อเริ่มต้นโพสต์แรกได้เลยครับ</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = items.map(item => {
+        if (item._source === 'worker_resumes') {
+          return renderWorkerCard(item);
+        }
+
+        const isFreelancerService = item._source === 'jobs' && item._categoryTab === 'daily';
+        const logoUrl = item.company_logo_url;
+        const displayName = item.company_name || item.contact_name || 'ผู้ลงประกาศ V-Work';
+        const salaryText = formatSalary(item);
+        const locationText = item.address_text || 'ไม่ระบุพื้นที่';
+
+        const tagsHtml = (Array.isArray(item.tags) && item.tags.length > 0)
+          ? `<div class="flex flex-wrap gap-1 pt-0.5">
+              ${item.tags.map(t => `<span class="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold px-2 py-0.5 rounded-md">#${t}</span>`).join('')}
+             </div>`
+          : '';
+
+        return `
+          <article class="bg-white p-4 rounded-2xl shadow-sm border ${item.is_urgent ? 'border-red-300 ring-1 ring-red-100' : 'border-slate-200'} space-y-2.5">
+            <div class="flex items-start justify-between gap-2.5">
+              <div class="flex items-center gap-2.5">
+                <div class="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                  ${logoUrl ? `<img src="${logoUrl}" class="w-full h-full object-cover">` : `<span class="text-xl">${isFreelancerService ? '🛠️' : '🏢'}</span>`}
+                </div>
+                <div>
+                  <div class="flex flex-wrap items-center gap-1 mb-0.5">
+                    ${item.is_urgent ? `<span class="bg-red-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">🚨 ด่วนพิเศษ</span>` : ''}
+                    <span class="bg-slate-100 text-slate-600 text-[10px] font-semibold px-2 py-0.5 rounded-md">${item.job_type || 'ทั่วไป'}</span>
+                  </div>
+                  <h2 class="font-bold text-sm text-slate-900 leading-snug">${item.title}</h2>
+                  <p class="text-[11px] text-slate-500 font-medium">${displayName}</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 space-y-1 text-xs">
+              <div class="flex justify-between items-center">
+                <span class="text-slate-500">💰 ค่าตอบแทน:</span>
+                <span class="font-bold text-emerald-700">${salaryText}</span>
+              </div>
+              <div class="flex justify-between items-start gap-2">
+                <span class="text-slate-500 shrink-0">📍 พื้นที่:</span>
+                <span class="text-slate-700 text-right line-clamp-1">${locationText}</span>
+              </div>
+            </div>
+
+            ${item.short_description ? `<p class="text-xs text-slate-600 line-clamp-2">${item.short_description}</p>` : ''}
+            ${tagsHtml}
+
+            <div class="pt-1 flex items-center gap-2">
+              <a href="detail.html?source=${item._source}&id=${item.id}" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-center font-bold py-2 rounded-xl text-xs shadow-sm transition">
+                📄 ดูรายละเอียด & ติดต่อ
+              </a>
+              <button onclick='shareToLine({id: "${item.id}", source: "${item._source}", title: "${item.title}", org: "${displayName}", pay: "${salaryText}"})' class="bg-[#06C755] hover:bg-[#05b34c] text-white font-bold px-3 py-2 rounded-xl text-xs shadow-sm transition shrink-0" title="แชร์เข้ากลุ่ม LINE">
+                LINE
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function shareToLine(info) {
+      const shareUrl = `https://v-work-home.vercel.app/detail.html?source=${info.source}&id=${info.id}`;
+      const text = `📢 [V-Work แนะนำงาน/บริการ]\n📌 ${info.title}\n🏢 โดย: ${info.org}\n💰 ค่าตอบแทน: ${info.pay}\n👉 ดูรายละเอียดและติดต่อได้ที่: ${shareUrl}`;
+      window.open(`https://line.me/R/msg/text/?${encodeURIComponent(text)}`, '_blank');
+    }
+
+    function openPostModal() {
+      document.getElementById('postModal').classList.remove('hidden');
+    }
+
+    function closePostModal() {
+      document.getElementById('postModal').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>V-Work — Employer Portal & Coin Unlock</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans max-w-3xl mx-auto pb-24 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-emerald-950 text-white p-4 shadow-md sticky top-0 z-30 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <a id="backToCompanyLink" href="company_portal.html" class="bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-xl text-xs font-bold shrink-0">
+        ← Company Portal
+      </a>
+      <div class="min-w-0">
+        <h1 class="font-bold text-sm truncate">💼 V-Work Employer Portal</h1>
+        <p id="headerSubTitle" class="text-[10px] text-emerald-200 truncate">ระบบจัดการประกาศรับสมัครงานและใบสมัคร</p>
+      </div>
+    </div>
+
+    <!-- กระเป๋า Coin & ปุ่มออกจากระบบ (แสดงหลังล็อกอินแล้ว) -->
+    <div id="headerRightControls" class="hidden flex items-center gap-2 shrink-0">
+      <div class="bg-amber-400/20 border border-amber-400/40 px-3 py-1 rounded-xl text-right">
+        <p class="text-[9px] text-amber-200 leading-none">Coin คงเหลือ</p>
+        <p class="font-black text-amber-300 text-sm leading-tight">🪙 <span id="walletBalanceDisplay">0</span></p>
+      </div>
+      <button id="btnOpenTopup" onclick="openTopupModal()" class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs px-3 py-2 rounded-xl shadow transition">
+        + เติม Coin
+      </button>
+      <button id="btnHeaderLogout" onclick="handleEmployerLogout()" class="hidden bg-white/10 hover:bg-white/20 text-white text-xs px-2.5 py-2 rounded-xl font-semibold transition">
+        ออก
+      </button>
+    </div>
+  </header>
+
+  <!-- 1. ฟอร์มเข้าสู่ระบบ (แยกแท็บ นิติบุคคล / บุคคลธรรมดา) -->
+  <section id="loginSection" class="p-4 my-auto">
+    <div class="bg-white p-6 rounded-3xl border border-slate-200 max-w-md mx-auto space-y-4 text-xs shadow-md">
+      <div class="text-center space-y-1">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-2xl mx-auto">
+          🔐
+        </div>
+        <h2 class="font-bold text-base text-slate-900">เข้าสู่ระบบ Employer Portal</h2>
+        <p class="text-slate-500">เลือกประเภทผู้ว่าจ้างเพื่อลงประกาศรับสมัครงานและจัดการใบสมัคร</p>
+      </div>
+
+      <!-- สลับโหมดเข้าสู่ระบบ: นิติบุคคล vs บุคคลธรรมดา -->
+      <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl font-bold">
+        <button type="button" id="loginTabCorp" onclick="switchLoginMode('corporate')" class="py-2 rounded-lg bg-white text-emerald-900 shadow-sm transition">
+          🏢 นิติบุคคล / บริษัท
+        </button>
+        <button type="button" id="loginTabIndiv" onclick="switchLoginMode('individual')" class="py-2 rounded-lg text-slate-500 hover:text-slate-800 transition">
+          👤 บุคคลธรรมดา
+        </button>
+      </div>
+
+      <!-- ฟอร์ม A: เข้าสู่ระบบนิติบุคคล -->
+      <form id="corporateLoginForm" onsubmit="handleDirectLogin(event)" class="space-y-3">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">อีเมล (Email Address) *</label>
+          <input type="email" id="empLoginEmail" required placeholder="hr@company.co.th" class="w-full rounded-xl border border-slate-300 p-2.5 focus:outline-none focus:border-emerald-700">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">รหัสผ่าน (Password) *</label>
+          <input type="password" id="empLoginPassword" required minlength="6" placeholder="รหัสผ่านของคุณ" class="w-full rounded-xl border border-slate-300 p-2.5 focus:outline-none focus:border-emerald-700">
+        </div>
+        <button type="submit" id="btnEmpLoginSubmit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-xl shadow transition">
+          🔓 เข้าสู่ระบบในนามบริษัท
+        </button>
+        <div class="pt-2 border-t border-slate-100 flex flex-col gap-1.5 text-center">
+          <button type="button" onclick="switchLoginMode('individual')" class="text-slate-700 hover:text-emerald-800 font-bold">
+            👤 สลับไปกรอกข้อมูลผู้ว่าจ้างบุคคลธรรมดา
+          </button>
+          <a href="company_portal.html" class="text-emerald-700 hover:underline font-bold">
+            ยังไม่มีบัญชีบริษัท? ไปลงทะเบียนที่ Company Portal →
+          </a>
+        </div>
+      </form>
+
+      <!-- ฟอร์ม B: เข้าสู่ระบบผู้ว่าจ้างบุคคลธรรมดา -->
+      <form id="individualLoginForm" onsubmit="handleIndividualLogin(event)" class="hidden space-y-3">
+        <div class="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl text-[11px] text-emerald-950">
+          สำหรับร้านค้ารายย่อย เจ้าของบ้าน หรือผู้ว่าจ้างทั่วไป ใช้ <strong>ชื่อผู้ว่าจ้าง</strong> และ <strong>LINE ID</strong> เพื่อจัดการประกาศงานและกระเป๋า Coin ส่วนตัวได้ทันที
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">ชื่อผู้ว่าจ้าง / ชื่อร้านค้า *</label>
+          <input type="text" id="indivNameInput" required placeholder="เช่น คุณสมหญิง ร้านอาหารตามสั่ง" class="w-full rounded-xl border border-slate-300 p-2.5 focus:outline-none focus:border-emerald-700">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">LINE ID (ใช้ระบุบัญชีและกระเป๋า Coin) *</label>
+          <input type="text" id="indivLineIdInput" required placeholder="เช่น somying_shop หรือ U123456..." class="w-full rounded-xl border border-slate-300 p-2.5 focus:outline-none focus:border-emerald-700">
+          <p class="text-[10px] text-slate-400 mt-1">กรอก LINE ID เดิมทุกครั้งเพื่อดึงประวัติประกาศงานและ Coin คงเหลือเดิม</p>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">เบอร์โทรศัพท์ติดต่อ *</label>
+          <input type="tel" id="indivPhoneInput" required placeholder="เช่น 0891234567" class="w-full rounded-xl border border-slate-300 p-2.5 focus:outline-none focus:border-emerald-700">
+        </div>
+        <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-xl shadow transition">
+          👤 เข้าใช้งานโหมดผู้ว่าจ้างบุคคลธรรมดา
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- 2. กรณีล็อกอินผ่านแต่ยังไม่มีบริษัทผูกกับอีเมลนี้ -->
+  <section id="noCompanyLinkedBox" class="hidden p-4 my-auto">
+    <div class="bg-white p-6 rounded-3xl border border-slate-200 max-w-md mx-auto text-center space-y-3 text-xs shadow-sm">
+      <p class="text-4xl">🏢</p>
+      <h2 class="font-bold text-base text-slate-900">ไม่พบข้อมูลบริษัทในอีเมลนี้</h2>
+      <p class="text-slate-500">อีเมล <strong id="unlinkedEmailText" class="text-slate-800">-</strong> ยังไม่ได้สร้างบริษัทหรือยังไม่ได้ถูกเพิ่มในทีมงาน</p>
+      <div class="flex flex-col gap-2 pt-2">
+        <a href="company_portal.html" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-5 py-2.5 rounded-xl shadow">
+          ไปสร้างบริษัทที่ Company Portal →
+        </a>
+        <button onclick="handleEmployerLogout()" class="text-slate-500 hover:text-slate-800 font-semibold py-1">
+          ออกจากระบบ / เปลี่ยนอีเมล
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. เนื้อหาหลักหลังเข้าสู่ระบบสำเร็จ -->
+  <main id="mainPortalContent" class="hidden p-4 space-y-4 text-xs">
+
+    <!-- แถบสลับบริษัท (แสดงเมื่ออีเมลนี้ดูแลมากกว่า 1 บริษัท) -->
+    <div id="empCompanySwitcherBar" class="hidden bg-white p-3 rounded-2xl border border-slate-200 flex items-center justify-between gap-2">
+      <span class="font-bold text-slate-700">เลือกบริษัทที่ต้องการจัดการ:</span>
+      <select id="empCompanySelect" onchange="switchCorporateCompany(this.value)" class="rounded-xl border border-slate-300 p-2 font-bold text-slate-900 bg-slate-50"></select>
+    </div>
+
+    <!-- การ์ดข้อมูลองค์กร / ผู้ว่าจ้างบุคคลธรรมดา -->
+    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-2.5">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+            <img id="empLogoImg" src="" alt="โลโก้" class="hidden w-full h-full object-cover">
+            <span id="empLogoFallback" class="text-xl">🏢</span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="empEntityBadge" class="bg-emerald-100 text-emerald-800 font-bold text-[10px] px-2 py-0.5 rounded">นิติบุคคล</span>
+              <span id="empOpenStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded"></span>
+            </div>
+            <h2 id="empDisplayName" class="font-bold text-base text-slate-900 mt-0.5 truncate">-</h2>
+            <p id="empDisplayMeta" class="text-[11px] text-slate-500 truncate">-</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <button type="button" onclick="openSwitchToIndividualFromPortal()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-2.5 rounded-xl border border-slate-300 transition">
+            👤 โหมดบุคคล
+          </button>
+          <button id="btnNewPostTrigger" onclick="openPostModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 py-2.5 rounded-xl shadow transition">
+            + ลงประกาศงานใหม่
+          </button>
+        </div>
+      </div>
+
+      <!-- แถบแสดงสิทธิ์ของพนักงานที่ล็อกอิน -->
+      <div id="staffPermissionStrip" class="hidden bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <span class="text-[11px] text-slate-600">ผู้ใช้งาน: <strong id="staffEmailLabel" class="text-slate-900">-</strong></span>
+        <div id="staffPermPills" class="flex flex-wrap gap-1"></div>
+      </div>
+    </div>
+
+    <!-- แท็บเมนูหลัก 3 ส่วน -->
+    <div class="grid grid-cols-3 bg-white p-1 rounded-xl border border-slate-200 font-bold shadow-sm">
+      <button id="tabBtnApps" onclick="switchMainTab('apps')" class="py-2.5 rounded-lg bg-slate-900 text-white transition flex items-center justify-center gap-1">
+        <span>📩 ใบสมัครงาน</span>
+        <span id="badgePendingApps" class="bg-red-500 text-white text-[10px] px-1.5 py-0.2 rounded-full">0</span>
+      </button>
+      <button id="tabBtnPosts" onclick="switchMainTab('posts')" class="py-2.5 rounded-lg text-slate-600 hover:bg-slate-50 transition">
+        📋 ประกาศของฉัน (<span id="badgePostCount">0</span>)
+      </button>
+      <button id="tabBtnWallet" onclick="switchMainTab('wallet')" class="py-2.5 rounded-lg text-slate-600 hover:bg-slate-50 transition">
+        🪙 ประวัติ Coin
+      </button>
+    </div>
+
+    <!-- แท็บ 1: ใบสมัครงาน & ระบบปลดล็อกข้อมูลติดต่อ -->
+    <section id="sectionApps" class="space-y-3">
+      <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl flex flex-wrap items-center justify-between gap-2">
+        <p class="text-[11px] text-amber-900">
+          💡 <strong>ระบบคุ้มครองความเป็นส่วนตัว:</strong> เบอร์โทร, LINE และอีเมลผู้สมัครจะถูกซ่อนไว้ ใช้ <strong>10 Coins</strong> เพื่อปลดล็อกถาวร
+        </p>
+        <button onclick="createDemoApplication()" class="bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-lg text-[10px] shrink-0">
+          + จำลองผู้สมัครเข้าใหม่ (ทดสอบ)
+        </button>
+      </div>
+
+      <div id="applicationsListContainer" class="space-y-3"></div>
+    </section>
+
+    <!-- แท็บ 2: รายการประกาศรับสมัครงาน / จ้างเหมา -->
+    <section id="sectionPosts" class="hidden space-y-3">
+      <div id="jobPostsListContainer" class="space-y-3"></div>
+    </section>
+
+    <!-- แท็บ 3: ประวัติการใช้และเติม Coin -->
+    <section id="sectionWallet" class="hidden bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 class="font-bold text-sm text-slate-900">ประวัติธุรกรรม Coin (Coin Transactions)</h3>
+        <button onclick="openTopupModal()" class="text-emerald-700 font-bold hover:underline">+ เติม Coin เพิ่ม</button>
+      </div>
+      <div id="coinHistoryContainer" class="space-y-2"></div>
+    </section>
+
+  </main>
+
+  <!-- Modal Viewer ตรวจสอบรายละเอียดประกาศงาน -->
+  <div id="viewPostModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl p-5 space-y-3.5 shadow-2xl text-xs max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 border-b pb-2.5">
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="viewPostJobType" class="bg-emerald-100 text-emerald-800 font-bold text-[10px] px-2 py-0.5 rounded">-</span>
+            <span id="viewPostHeadcount" class="bg-slate-100 text-slate-700 font-bold text-[10px] px-2 py-0.5 rounded">-</span>
+            <span id="viewPostCreatedAt" class="text-[10px] text-slate-400">-</span>
+          </div>
+          <h3 id="viewPostTitle" class="font-bold text-base text-slate-900 mt-1">-</h3>
+        </div>
+        <button onclick="closeViewPostModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold leading-none">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div>
+          <p class="text-[10px] text-slate-400">💰 ค่าตอบแทน / เงินเดือน</p>
+          <p id="viewPostSalary" class="font-bold text-slate-900 mt-0.5">-</p>
+        </div>
+        <div>
+          <p class="text-[10px] text-slate-400">📍 พื้นที่ปฏิบัติงาน</p>
+          <p id="viewPostLocation" class="font-bold text-slate-900 mt-0.5">-</p>
+        </div>
+        <div>
+          <p class="text-[10px] text-slate-400">🏢 ชื่อผู้ว่าจ้าง / บริษัท</p>
+          <p id="viewPostCompany" class="font-bold text-slate-900 mt-0.5">-</p>
+        </div>
+        <div>
+          <p class="text-[10px] text-slate-400">📞 ผู้ลงประกาศ / เบอร์ติดต่อ</p>
+          <p id="viewPostPoster" class="font-semibold text-slate-700 mt-0.5 truncate">-</p>
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <p class="font-bold text-slate-800">📝 รายละเอียดงานและคุณสมบัติผู้สมัคร</p>
+        <div id="viewPostDescription" class="bg-white p-3 rounded-xl border border-slate-200 text-slate-700 whitespace-pre-line leading-relaxed">-</div>
+      </div>
+
+      <div id="viewPostBenefitsSection" class="hidden space-y-1.5">
+        <p class="font-bold text-emerald-950">🎁 สวัสดิการที่แนบกับประกาศนี้</p>
+        <div id="viewPostBenefitsTable" class="rounded-xl border border-emerald-200 overflow-hidden bg-emerald-50/30"></div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <button id="btnViewEditPost" type="button" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-3.5 py-2 rounded-xl">
+          ✏️ แก้ไขประกาศนี้
+        </button>
+        <button type="button" onclick="closeViewPostModal()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-xl">
+          ปิดหน้าต่าง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal สร้าง / แก้ไขประกาศงาน -->
+  <div id="postJobModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl p-5 space-y-3 shadow-2xl text-xs max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 id="postModalTitle" class="font-bold text-sm text-slate-900">➕ ลงประกาศรับสมัครงาน / จ้างเหมา</h3>
+        <button onclick="closePostModal()" class="text-slate-400 text-lg font-bold">&times;</button>
+      </div>
+
+      <form onsubmit="submitJobPost(event)" class="space-y-3">
+        <input type="hidden" id="editPostId">
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold mb-1">ประเภทการจ้าง *</label>
+            <select id="postJobType" class="w-full rounded-xl border border-slate-300 p-2 bg-white font-semibold">
+              <option value="งานประจำ">งานประจำ (Full-time)</option>
+              <option value="งานพาร์ทไทม์">งานพาร์ทไทม์ / รายวัน</option>
+              <option value="จ้างเหมาโครงการ">จ้างเหมาโครงการ / ฟรีแลนซ์</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">จำนวนที่รับ (อัตรา) *</label>
+            <input type="number" id="postHeadcount" min="1" value="1" required class="w-full rounded-xl border border-slate-300 p-2">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold mb-1">ชื่อตำแหน่งงาน / หัวข้องานที่จ้าง *</label>
+          <input type="text" id="postPosition" required placeholder="เช่น พนักงานขายหน้าร้าน, ช่างซ่อมแอร์" class="w-full rounded-xl border border-slate-300 p-2">
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold mb-1">ค่าตอบแทน / เงินเดือน *</label>
+            <input type="text" id="postSalary" required placeholder="เช่น 15,000 - 18,000 บาท" class="w-full rounded-xl border border-slate-300 p-2">
+          </div>
+          <div>
+            <label class="block font-bold mb-1">พื้นที่ปฏิบัติงาน (อำเภอ/จังหวัด) *</label>
+            <input type="text" id="postLocation" required placeholder="เช่น อ.เชียงคำ จ.พะเยา" class="w-full rounded-xl border border-slate-300 p-2">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold mb-1">รายละเอียดงานและคุณสมบัติผู้สมัคร *</label>
+          <textarea id="postDescription" rows="3" required placeholder="ระบุหน้าที่ความรับผิดชอบ เวลาเข้างาน คุณสมบัติ..." class="w-full rounded-xl border border-slate-300 p-2"></textarea>
+        </div>
+
+        <!-- ดึงตารางสวัสดิการจากโปรไฟล์กลางบริษัทอัตโนมัติ -->
+        <div id="companyBenefitsPreviewBox" class="hidden bg-emerald-50/70 p-3 rounded-xl border border-emerald-200 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-emerald-950">🎁 สวัสดิการที่จะแนบไปกับประกาศนี้ (ดึงจากข้อมูลกลางบริษัท):</span>
+            <a href="company_portal.html" class="text-[10px] text-emerald-700 underline">แก้ไขที่หน้าบริษัท</a>
+          </div>
+          <div id="postBenefitsTablePreview" class="bg-white rounded-lg border border-emerald-100 overflow-hidden"></div>
+        </div>
+
+        <button type="submit" id="btnSubmitPost" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl shadow">
+          ✅ เผยแพร่ประกาศงาน
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal เติม Coin พร้อม QR PromptPay และแนบสลิป -->
+  <div id="topupModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-5 space-y-3 shadow-2xl text-xs max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 class="font-bold text-sm text-slate-900">🪙 เติม Coin ผู้ว่าจ้าง (QR PromptPay)</h3>
+        <button onclick="closeTopupModal()" class="text-slate-400 font-bold text-lg">&times;</button>
+      </div>
+
+      <p class="text-slate-500 text-[11px]">เลือกแพ็กเกจ Coin สแกน QR ชำระเงิน และแนบสลิป:</p>
+
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <button type="button" onclick="selectCorpTopupPack(50, 50)" id="corp-pack-50" class="corp-pack-btn border-2 border-emerald-600 bg-emerald-50 p-2.5 rounded-xl">
+          <p class="font-extrabold text-sm text-emerald-900">50 🪙</p>
+          <p class="text-[11px] font-bold text-emerald-700">฿50</p>
+        </button>
+        <button type="button" onclick="selectCorpTopupPack(100, 120)" id="corp-pack-100" class="corp-pack-btn border border-slate-200 p-2.5 rounded-xl">
+          <p class="font-extrabold text-sm text-slate-900">120 🪙</p>
+          <p class="text-[11px] font-bold text-emerald-600">฿100 (+20)</p>
+        </button>
+        <button type="button" onclick="selectCorpTopupPack(300, 350)" id="corp-pack-300" class="corp-pack-btn border border-slate-200 p-2.5 rounded-xl">
+          <p class="font-extrabold text-sm text-slate-900">350 🪙</p>
+          <p class="text-[11px] font-bold text-emerald-600">฿300 (+50)</p>
+        </button>
+      </div>
+
+      <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-center space-y-1.5">
+        <p class="text-[11px] text-slate-500">สแกน QR PromptPay เพื่อชำระเงิน</p>
+        <img id="corpTopupQrImg" src="https://promptpay.io/0937924888/50.png" alt="QR PromptPay" class="w-32 h-32 mx-auto bg-white p-1 rounded-lg border">
+        <p class="font-bold text-emerald-800">
+          ยอดโอน: <span id="corpTopupBahtText" class="text-amber-600 text-sm">50</span> บาท
+          (รับ <span id="corpTopupCoinText">50</span> Coins)
+        </p>
+      </div>
+
+      <div class="space-y-1">
+        <label class="block font-bold text-slate-700 text-[11px]">📄 แนบสลิปโอนเงิน:</label>
+        <input type="file" id="corpSlipFileInput" accept="image/*" class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 border rounded-xl p-1">
+      </div>
+
+      <button type="button" onclick="verifyAndTopupCorpSlip()" id="btnVerifyCorpSlip" class="w-full bg-[#06C755] hover:bg-[#05b34c] text-white font-bold py-2.5 rounded-xl shadow transition">
+        🤖 ตรวจสอบสลิป & รับ Coin
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://emlwreaxrgglocaizqvv.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_UAJTr8P8hIMhh5XM1N6vJg_LM5qDIQN";
+    const MAKE_SLIP_WEBHOOK_URL = "https://hook.us2.make.com/vts7505r1cs9aauolompvq1f0uc3nmyq";
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const INDIVIDUAL_STORAGE_KEY = 'vwork_individual_employer_session';
+    const UNLOCK_COST_COINS = 10;
+    const FULL_PERMS = { can_view: true, can_chat: true, can_add_post: true, can_edit_post: true, can_delete_post: true, can_use_coin: true };
+    const VIEWER_PERMS = { can_view: true, can_chat: false, can_add_post: false, can_edit_post: false, can_delete_post: false, can_use_coin: false };
+
+    let entityType = 'corporate';
+    let accountIdentifier = null;
+    let currentUserEmail = null;
+    let cachedAuthEmail = null;
+    let individualProfile = null;
+    let availableMemberships = [];
+    let activeCompany = null;
+    let myPermissions = FULL_PERMS;
+
+    let walletBalance = 0;
+    let unlockedResumeIds = new Set();
+    let companyPosts = [];
+    let applicationsList = [];
+
+    let selectedCorpTopupBaht = 50;
+    let selectedCorpTopupCoins = 50;
+
+    window.onload = async function() {
+      const params = new URLSearchParams(window.location.search);
+      const preferredCompanyId = params.get('company_id');
+      const lineUserId = params.get('line_user_id');
+
+      const backLink = document.getElementById('backToCompanyLink');
+      if (backLink && preferredCompanyId) {
+        backLink.href = `company_portal.html?company_id=${preferredCompanyId}`;
+      }
+
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session && session.user && session.user.email) {
+          cachedAuthEmail = session.user.email.toLowerCase();
+          document.getElementById('empLoginEmail').value = cachedAuthEmail;
+        }
+      } catch (_) {}
+
+      if (lineUserId) {
+        await initIndividualMode({
+          lineUserId,
+          name: params.get('name') || 'ผู้ว่าจ้างบุคคลธรรมดา',
+          phone: params.get('phone') || ''
+        });
+        return;
+      }
+
+      try {
+        const savedRaw = localStorage.getItem(INDIVIDUAL_STORAGE_KEY);
+        if (savedRaw) {
+          const saved = JSON.parse(savedRaw);
+          if (saved && saved.lineUserId) {
+            document.getElementById('indivNameInput').value = saved.name || '';
+            document.getElementById('indivLineIdInput').value = saved.lineUserId || '';
+            document.getElementById('indivPhoneInput').value = saved.phone || '';
+          }
+        }
+      } catch (_) {}
+
+      showLoginScreen();
+    };
+
+    function switchLoginMode(mode) {
+      const isCorp = mode === 'corporate';
+      document.getElementById('loginTabCorp').className = isCorp
+        ? "py-2 rounded-lg bg-white text-emerald-900 shadow-sm transition"
+        : "py-2 rounded-lg text-slate-500 hover:text-slate-800 transition";
+      document.getElementById('loginTabIndiv').className = !isCorp
+        ? "py-2 rounded-lg bg-white text-emerald-900 shadow-sm transition"
+        : "py-2 rounded-lg text-slate-500 hover:text-slate-800 transition";
+
+      document.getElementById('corporateLoginForm').classList.toggle('hidden', !isCorp);
+      document.getElementById('individualLoginForm').classList.toggle('hidden', isCorp);
+    }
+
+    function openSwitchToIndividualFromPortal() {
+      document.getElementById('mainPortalContent').classList.add('hidden');
+      document.getElementById('noCompanyLinkedBox').classList.add('hidden');
+      document.getElementById('headerRightControls').classList.add('hidden');
+      document.getElementById('loginSection').classList.remove('hidden');
+      switchLoginMode('individual');
+
+      if (individualProfile) {
+        document.getElementById('indivNameInput').value = individualProfile.name || '';
+        document.getElementById('indivLineIdInput').value = individualProfile.lineUserId || '';
+        document.getElementById('indivPhoneInput').value = individualProfile.phone || '';
+      }
+    }
+
+    function showLoginScreen() {
+      document.getElementById('loginSection').classList.remove('hidden');
+      document.getElementById('noCompanyLinkedBox').classList.add('hidden');
+      document.getElementById('mainPortalContent').classList.add('hidden');
+      document.getElementById('headerRightControls').classList.add('hidden');
+    }
+
+    async function handleDirectLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('empLoginEmail').value.trim().toLowerCase();
+      const password = document.getElementById('empLoginPassword').value;
+      const btn = document.getElementById('btnEmpLoginSubmit');
+      btn.disabled = true;
+      btn.innerText = "⏳ กำลังตรวจสอบสิทธิ์...";
+
+      try {
+        const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+
+        cachedAuthEmail = email;
+        localStorage.removeItem(INDIVIDUAL_STORAGE_KEY);
+        const params = new URLSearchParams(window.location.search);
+        await onCorporateEmailAuthenticated(email, params.get('company_id'));
+      } catch (err) {
+        alert("เข้าสู่ระบบไม่สำเร็จ: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "🔓 เข้าสู่ระบบในนามบริษัท";
+      }
+    }
+
+    async function handleIndividualLogin(e) {
+      e.preventDefault();
+      const name = document.getElementById('indivNameInput').value.trim();
+      const lineUserId = document.getElementById('indivLineIdInput').value.trim();
+      const phone = document.getElementById('indivPhoneInput').value.trim();
+
+      if (!name || !lineUserId) return;
+
+      const profile = { name, lineUserId, phone };
+      localStorage.setItem(INDIVIDUAL_STORAGE_KEY, JSON.stringify(profile));
+      await initIndividualMode(profile);
+    }
+
+    async function handleEmployerLogout() {
+      localStorage.removeItem(INDIVIDUAL_STORAGE_KEY);
+      await supabaseClient.auth.signOut();
+      cachedAuthEmail = null;
+      currentUserEmail = null;
+      showLoginScreen();
+    }
+
+    async function onCorporateEmailAuthenticated(email, preferredCompanyId = null) {
+      currentUserEmail = email.toLowerCase();
+      individualProfile = null;
+
+      const { data: memberships, error } = await supabaseClient
+        .from('company_members')
+        .select('role, permissions, status, companies(*)')
+        .eq('member_email', currentUserEmail)
+        .eq('status', 'active');
+
+      if (error) {
+        alert("โหลดข้อมูลบริษัทไม่สำเร็จ: " + error.message);
+        showLoginScreen();
+        return;
+      }
+
+      availableMemberships = (memberships || []).filter(m => m.companies && !m.companies.is_blocked);
+
+      document.getElementById('loginSection').classList.add('hidden');
+      document.getElementById('btnHeaderLogout').classList.remove('hidden');
+
+      if (availableMemberships.length === 0) {
+        document.getElementById('noCompanyLinkedBox').classList.remove('hidden');
+        document.getElementById('unlinkedEmailText').innerText = currentUserEmail;
+        return;
+      }
+
+      document.getElementById('noCompanyLinkedBox').classList.add('hidden');
+
+      const switcherBar = document.getElementById('empCompanySwitcherBar');
+      const selectEl = document.getElementById('empCompanySelect');
+      if (availableMemberships.length > 1) {
+        switcherBar.classList.remove('hidden');
+        selectEl.innerHTML = availableMemberships
+          .map(m => `<option value="${m.companies.id}">${m.companies.company_name}</option>`)
+          .join('');
+      } else {
+        switcherBar.classList.add('hidden');
+      }
+
+      const initialMembership = (preferredCompanyId && availableMemberships.find(m => String(m.companies.id) === String(preferredCompanyId)))
+        || availableMemberships[0];
+
+      await applyMembershipWorkspace(initialMembership);
+    }
+
+    async function switchCorporateCompany(companyId) {
+      const found = availableMemberships.find(m => String(m.companies.id) === String(companyId));
+      if (found) {
+        await applyMembershipWorkspace(found);
+      }
+    }
+
+    async function applyMembershipWorkspace(membership) {
+      entityType = 'corporate';
+      activeCompany = membership.companies;
+      accountIdentifier = String(activeCompany.id);
+      myPermissions = membership.role === 'owner' ? FULL_PERMS : (membership.permissions || VIEWER_PERMS);
+
+      document.getElementById('headerRightControls').classList.remove('hidden');
+      document.getElementById('mainPortalContent').classList.remove('hidden');
+      document.getElementById('headerSubTitle').innerText = `ในนาม: ${activeCompany.company_name}`;
+      document.getElementById('empDisplayName').innerText = activeCompany.company_name;
+      document.getElementById('empEntityBadge').innerText = '🏢 นิติบุคคล';
+      document.getElementById('empDisplayMeta').innerText = `📞 ${activeCompany.phone_number || '-'} • ${activeCompany.address_text || ''}`;
+
+      const img = document.getElementById('empLogoImg');
+      const fallback = document.getElementById('empLogoFallback');
+      if (activeCompany.logo_url) {
+        img.src = activeCompany.logo_url;
+        img.classList.remove('hidden');
+        fallback.classList.add('hidden');
+      } else {
+        img.classList.add('hidden');
+        fallback.innerText = '🏢';
+        fallback.classList.remove('hidden');
+      }
+
+      const openSt = checkCompanyOpenNow(activeCompany);
+      const stBadge = document.getElementById('empOpenStatusBadge');
+      stBadge.innerText = openSt ? '🟢 เปิดทำการอยู่' : '🔴 ปิดทำการอยู่ในขณะนี้';
+      stBadge.className = openSt
+        ? 'text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800'
+        : 'text-[10px] font-bold px-2 py-0.5 rounded bg-red-100 text-red-700';
+      stBadge.classList.remove('hidden');
+
+      document.getElementById('staffPermissionStrip').classList.remove('hidden');
+      document.getElementById('staffEmailLabel').innerText = currentUserEmail;
+      document.getElementById('staffPermPills').innerHTML = renderPermissionPills(myPermissions);
+
+      document.getElementById('btnNewPostTrigger').classList.toggle('hidden', !myPermissions.can_add_post);
+      document.getElementById('btnOpenTopup').classList.toggle('hidden', !myPermissions.can_use_coin);
+
+      await refreshAllData();
+    }
+
+    async function initIndividualMode(profile) {
+      entityType = 'individual';
+      activeCompany = null;
+      currentUserEmail = null;
+      individualProfile = profile;
+      accountIdentifier = profile.lineUserId;
+      myPermissions = FULL_PERMS;
+
+      document.getElementById('loginSection').classList.add('hidden');
+      document.getElementById('noCompanyLinkedBox').classList.add('hidden');
+      document.getElementById('empCompanySwitcherBar').classList.add('hidden');
+      document.getElementById('staffPermissionStrip').classList.add('hidden');
+      document.getElementById('headerRightControls').classList.remove('hidden');
+      document.getElementById('btnHeaderLogout').classList.remove('hidden');
+      document.getElementById('mainPortalContent').classList.remove('hidden');
+
+      document.getElementById('empLogoImg').classList.add('hidden');
+      const fallback = document.getElementById('empLogoFallback');
+      fallback.innerText = '👤';
+      fallback.classList.remove('hidden');
+
+      document.getElementById('empOpenStatusBadge').classList.add('hidden');
+      document.getElementById('headerSubTitle').innerText = `ผู้ว่าจ้างบุคคลธรรมดา`;
+      document.getElementById('empDisplayName').innerText = profile.name;
+      document.getElementById('empEntityBadge').innerText = '👤 บุคคลธรรมดา';
+      document.getElementById('empDisplayMeta').innerText = `LINE ID: ${profile.lineUserId}${profile.phone ? ` • 📞 ${profile.phone}` : ''}`;
+
+      document.getElementById('btnNewPostTrigger').classList.remove('hidden');
+      document.getElementById('btnOpenTopup').classList.remove('hidden');
+
+      await refreshAllData();
+    }
+
+    function checkCompanyOpenNow(comp) {
+      const days = Array.isArray(comp.working_days) && comp.working_days.length > 0 ? comp.working_days : ['mon', 'tue', 'wed', 'thu', 'fri'];
+      const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+      const nowBkk = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Bangkok' }));
+      if (!days.includes(dayKeys[nowBkk.getDay()])) return false;
+
+      const nowMin = nowBkk.getHours() * 60 + nowBkk.getMinutes();
+      const [oh, om] = (comp.open_time || '08:30').split(':').map(Number);
+      const [ch, cm] = (comp.close_time || '17:30').split(':').map(Number);
+      return nowMin >= (oh * 60 + om) && nowMin <= (ch * 60 + cm);
+    }
+
+    function renderPermissionPills(p) {
+      const pills = [];
+      if (p.can_chat) pills.push(`<span class="bg-blue-100 text-blue-800 px-2 py-0.5 rounded text-[10px] font-bold">💬 ตอบแชท</span>`);
+      if (p.can_add_post) pills.push(`<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded text-[10px] font-bold">➕ สร้างโพสต์</span>`);
+      if (p.can_edit_post) pills.push(`<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded text-[10px] font-bold">✏️ แก้ไขโพสต์</span>`);
+      if (p.can_delete_post) pills.push(`<span class="bg-red-100 text-red-800 px-2 py-0.5 rounded text-[10px] font-bold">🗑️ ลบโพสต์</span>`);
+      if (p.can_use_coin) pills.push(`<span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded text-[10px] font-bold">🪙 ใช้ Coin</span>`);
+      if (pills.length === 0) pills.push(`<span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded text-[10px] font-bold">👁️ ดูอย่างเดียว (Viewer)</span>`);
+      return pills.join('');
+    }
+
+    function formatTxLabel(tx) {
+      if (!tx) return 'รายการธุรกรรม';
+      if (tx.tx_type === 'welcome_bonus') {
+        return '🎁 โบนัสต้อนรับสมาชิกใหม่ (Free Coin)';
+      }
+      if (tx.tx_type === 'topup') {
+        return '💳 เติม Coin ผ่าน PromptPay';
+      }
+      if (tx.tx_type === 'unlock_resume' || tx.tx_type === 'unlock_applicant') {
+        return '🔓 ปลดล็อกข้อมูลผู้สมัคร';
+      }
+      return tx.note || tx.tx_type || 'รายการธุรกรรม';
+    }
+
+    async function refreshAllData() {
+      await Promise.all([
+        loadWalletAndUnlocks(),
+        loadPosts(),
+        loadApplications()
+      ]);
+      renderApplications();
+      renderPosts();
+    }
+
+    async function saveWalletCredits(nextBalance) {
+      const { data: existing } = await supabaseClient
+        .from('user_wallets')
+        .select('*')
+        .eq('line_user_id', accountIdentifier)
+        .maybeSingle();
+
+      const payload = {
+        line_user_id: accountIdentifier,
+        credits: nextBalance,
+        updated_at: new Date().toISOString()
+      };
+      if (existing && 'coin_balance' in existing) {
+        payload.coin_balance = nextBalance;
+      }
+
+      if (existing) {
+        const { error } = await supabaseClient
+          .from('user_wallets')
+          .update(payload)
+          .eq('line_user_id', accountIdentifier);
+        if (error) throw error;
+      } else {
+        const { error } = await supabaseClient
+          .from('user_wallets')
+          .insert(payload);
+        if (error) throw error;
+      }
+    }
+
+    async function loadWalletAndUnlocks() {
+      let { data: wallet } = await supabaseClient
+        .from('user_wallets')
+        .select('*')
+        .eq('line_user_id', accountIdentifier)
+        .maybeSingle();
+
+      if (!wallet) {
+        const rawPhone = activeCompany
+          ? activeCompany.phone_number
+          : (individualProfile ? individualProfile.phone : null);
+        const cleanPhone = rawPhone ? String(rawPhone).replace(/\D/g, '') : null;
+        const cleanTaxId = activeCompany && activeCompany.tax_id
+          ? String(activeCompany.tax_id).trim()
+          : null;
+
+        const insertPayload = { line_user_id: accountIdentifier };
+        if (cleanPhone) insertPayload.normalized_phone = cleanPhone;
+        if (cleanTaxId) insertPayload.tax_id = cleanTaxId;
+
+        const { data: created } = await supabaseClient
+          .from('user_wallets')
+          .insert(insertPayload)
+          .select()
+          .single();
+        wallet = created;
+      }
+
+      walletBalance = wallet ? (wallet.credits ?? wallet.coin_balance ?? 0) : 0;
+      document.getElementById('walletBalanceDisplay').innerText = walletBalance.toLocaleString();
+
+      const { data: unlocks } = await supabaseClient
+        .from('unlocked_resumes')
+        .select('resume_id')
+        .eq('account_identifier', accountIdentifier);
+
+      unlockedResumeIds = new Set((unlocks || []).map(u => String(u.resume_id)));
+
+      const { data: txs } = await supabaseClient
+        .from('coin_transactions')
+        .select('*')
+        .eq('account_identifier', accountIdentifier)
+        .order('created_at', { ascending: false })
+        .limit(30);
+
+      const histEl = document.getElementById('coinHistoryContainer');
+      if (!txs || txs.length === 0) {
+        histEl.innerHTML = `<p class="text-center text-slate-400 py-6">ยังไม่มีประวัติการเติมหรือใช้ Coin</p>`;
+      } else {
+        histEl.innerHTML = txs.map(t => {
+          const isPositive = Number(t.coins_amount) > 0;
+          const sign = isPositive ? '+' : '';
+          const timeText = t.created_at ? new Date(t.created_at).toLocaleString('th-TH') : '-';
+          return `
+            <div class="flex items-center justify-between p-3 rounded-xl border border-slate-100 bg-slate-50">
+              <div>
+                <p class="font-bold text-slate-900">${formatTxLabel(t)}</p>
+                ${t.note ? `<p class="text-[11px] text-slate-600 mt-0.5">${t.note}</p>` : ''}
+                <p class="text-[10px] text-slate-400 mt-0.5">${timeText}</p>
+              </div>
+              <span class="font-black text-sm ${isPositive ? 'text-emerald-700' : 'text-red-600'}">
+                ${sign}${t.coins_amount} Coins
+              </span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    async function loadPosts() {
+      let query = supabaseClient.from('employer').select('*').order('created_at', { ascending: false });
+      if (entityType === 'corporate') {
+        query = query.eq('company_id', accountIdentifier);
+      } else {
+        query = query.eq('line_user_id', accountIdentifier);
+      }
+      const { data } = await query;
+      companyPosts = data || [];
+      document.getElementById('badgePostCount').innerText = companyPosts.length;
+    }
+
+    async function loadApplications() {
+      let query = supabaseClient
+        .from('job_applications')
+        .select('*, employer(position, title, job_type)')
+        .order('created_at', { ascending: false });
+
+      if (entityType === 'corporate') {
+        query = query.eq('company_id', accountIdentifier);
+      } else if (companyPosts.length > 0) {
+        query = query.in('job_post_id', companyPosts.map(p => p.id));
+      } else {
+        applicationsList = [];
+        document.getElementById('badgePendingApps').innerText = '0';
+        return;
+      }
+
+      const { data } = await query;
+      applicationsList = data || [];
+      const pendingCount = applicationsList.filter(a => a.app_status === 'pending').length;
+      document.getElementById('badgePendingApps').innerText = pendingCount;
+    }
+
+    function maskPhone(phone) {
+      if (!phone) return '08X-XXX-XXXX';
+      const clean = String(phone).replace(/\D/g, '');
+      if (clean.length < 4) return '08X-XXX-XXXX';
+      return `${clean.slice(0, 3)}-XXX-${clean.slice(-2)}XX`;
+    }
+
+    function renderApplications() {
+      const container = document.getElementById('applicationsListContainer');
+      if (applicationsList.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-2">
+            <p class="text-3xl">📭</p>
+            <p class="font-bold text-slate-800">ยังไม่มีใบสมัครเข้ามาในขณะนี้</p>
+            <p class="text-slate-500">เมื่อมีคนกดสมัครงานจากหน้าฟีด V-Work รายชื่อจะแจ้งเตือนที่นี่ทันที</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = applicationsList.map(app => {
+        const isUnlocked = unlockedResumeIds.has(String(app.resume_id));
+        const appliedJobTitle = (app.employer && (app.employer.position || app.employer.title)) || app.worker_position || 'ตำแหน่งงานทั่วไป';
+
+        const contactSection = isUnlocked
+          ? `
+            <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl space-y-1">
+              <p class="text-[10px] font-bold text-emerald-800">🔓 ปลดล็อกข้อมูลติดต่อแล้ว (ดูได้ตลอดไป)</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px] font-bold text-slate-900">
+                <span>📞 ${app.worker_phone || '-'}</span>
+                <span>💬 LINE: ${app.worker_line_contact || '-'}</span>
+                <span>✉️ ${app.worker_email || '-'}</span>
+              </div>
+            </div>
+          `
+          : `
+            <div class="bg-slate-100 border border-slate-200 p-3 rounded-xl flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <p class="text-[10px] font-bold text-slate-500">🔒 ข้อมูลติดต่อถูกซ่อนไว้</p>
+                <p class="font-bold text-slate-700">📞 ${maskPhone(app.worker_phone)} • LINE: •••••••</p>
+              </div>
+              ${myPermissions.can_use_coin ? `
+                <button onclick="unlockWorkerContact('${app.resume_id}', '${app.worker_name}', '${app.worker_line_id || ''}')"
+                  class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black px-3.5 py-2 rounded-xl shadow-sm transition">
+                  🪙 ใช้ ${UNLOCK_COST_COINS} Coins เปิดดูเบอร์/LINE
+                </button>
+              ` : `
+                <span class="bg-slate-200 text-slate-600 font-bold text-[10px] px-2.5 py-1.5 rounded-lg">
+                  ไม่มีสิทธิ์ใช้ Coin
+                </span>
+              `}
+            </div>
+          `;
+
+        return `
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="bg-blue-50 text-blue-700 font-bold text-[10px] px-2 py-0.5 rounded">สมัครตำแหน่ง: ${appliedJobTitle}</span>
+                  <span class="text-[10px] text-slate-400">${new Date(app.created_at).toLocaleDateString('th-TH')}</span>
+                </div>
+                <h3 class="font-bold text-sm text-slate-900 mt-1">👤 ${app.worker_name}</h3>
+                <p class="text-[11px] text-slate-600 mt-0.5">ทักษะ: ${app.worker_skills || '-'} • ประสบการณ์: ${app.worker_experience || '-'}</p>
+              </div>
+              <span class="bg-amber-100 text-amber-900 font-bold text-[10px] px-2.5 py-1 rounded-lg uppercase">${app.app_status || 'pending'}</span>
+            </div>
+
+            ${app.cover_note ? `<p class="text-[11px] bg-slate-50 p-2.5 rounded-xl text-slate-600 italic">"${app.cover_note}"</p>` : ''}
+
+            ${contactSection}
+
+            <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+              ${myPermissions.can_chat ? `
+                <button onclick="alert('เปิดห้องแชทคุยกับ ${app.worker_name} ในนาม ${activeCompany ? activeCompany.company_name : (individualProfile ? individualProfile.name : 'ผู้ว่าจ้าง')}')"
+                  class="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3.5 py-1.5 rounded-xl text-[11px]">
+                  💬 ทักแชทสัมภาษณ์
+                </button>
+              ` : `
+                <span class="text-[10px] text-slate-400">👁️ โหมดดูอย่างเดียว (ไม่มีสิทธิ์ตอบแชท)</span>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function unlockWorkerContact(resumeId, workerName, workerLineId) {
+      if (!myPermissions.can_use_coin) return;
+      if (unlockedResumeIds.has(String(resumeId))) return;
+
+      if (walletBalance < UNLOCK_COST_COINS) {
+        if (confirm(`Coin คงเหลือไม่เพียงพอ (มี ${walletBalance} Coins / ต้องใช้ ${UNLOCK_COST_COINS} Coins)\nต้องการเติม Coin ตอนนี้เลยหรือไม่?`)) {
+          openTopupModal();
+        }
+        return;
+      }
+
+      if (!confirm(`ยืนยันการใช้ ${UNLOCK_COST_COINS} Coins เพื่อเปิดดูเบอร์โทรและ LINE ของคุณ "${workerName}" ใช่หรือไม่?\n(ปลดล็อกครั้งเดียว ดูได้ตลอดไป)`)) return;
+
+      try {
+        const newBalance = walletBalance - UNLOCK_COST_COINS;
+
+        const { error: unlockErr } = await supabaseClient.from('unlocked_resumes').insert({
+          account_identifier: accountIdentifier,
+          resume_id: resumeId,
+          worker_line_id: workerLineId
+        });
+        if (unlockErr) throw unlockErr;
+
+        await saveWalletCredits(newBalance);
+
+        await supabaseClient.from('coin_transactions').insert({
+          account_identifier: accountIdentifier,
+          tx_type: 'unlock_resume',
+          coins_amount: -UNLOCK_COST_COINS,
+          reference_id: String(resumeId),
+          note: `ปลดล็อกข้อมูลติดต่อ: ${workerName}`
+        });
+
+        await refreshAllData();
+        alert(`🎉 ปลดล็อกข้อมูลติดต่อของคุณ "${workerName}" เรียบร้อยแล้ว!`);
+      } catch (err) {
+        alert("เกิดข้อผิดพลาดในการปลดล็อก: " + err.message);
+      }
+    }
+
+    function renderPosts() {
+      const container = document.getElementById('jobPostsListContainer');
+      if (companyPosts.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-2">
+            <p class="text-3xl">📋</p>
+            <p class="font-bold text-slate-800">ยังไม่มีประกาศรับสมัครงาน</p>
+            ${myPermissions.can_add_post ? `<button onclick="openPostModal()" class="bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl mt-2">+ สร้างประกาศแรกเลย</button>` : ''}
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = companyPosts.map(p => {
+        const benefitsCount = Array.isArray(p.benefits_snapshot) ? p.benefits_snapshot.length : 0;
+        const postTitle = p.title || p.position || 'ไม่ระบุตำแหน่ง';
+        const posterInfo = p.posted_by_email || (p.line_user_id ? `LINE: ${p.line_user_id}` : '-');
+        return `
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <span class="bg-emerald-50 text-emerald-800 font-bold text-[10px] px-2 py-0.5 rounded">${p.job_type || 'งานประจำ'}</span>
+                <button type="button" onclick="openViewPostModal('${p.id}')" class="block text-left group mt-1">
+                  <h3 class="font-bold text-sm text-slate-900 group-hover:text-emerald-700 group-hover:underline transition">
+                    ${postTitle} <span class="text-[11px] font-semibold text-emerald-700">🔍 ดูรายละเอียด</span>
+                  </h3>
+                </button>
+                <p class="text-[11px] text-slate-600 mt-0.5">💰 ${p.salary || '-'} • 📍 ${p.location || '-'}</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${myPermissions.can_edit_post ? `
+                  <button onclick="openEditPostModal('${p.id}')" class="bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-lg text-[10px]">
+                    ✏️ แก้ไข
+                  </button>
+                ` : ''}
+                ${myPermissions.can_delete_post ? `
+                  <button onclick="deleteJobPost('${p.id}')" class="bg-red-50 hover:bg-red-100 text-red-600 font-bold px-2.5 py-1 rounded-lg text-[10px]">
+                    🗑️ ลบ
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-500 line-clamp-2">${p.description || ''}</p>
+            <div class="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
+              <span>🎁 สวัสดิการแนบ: ${benefitsCount} รายการ</span>
+              <span>ผู้โพสต์: ${posterInfo}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openViewPostModal(postId) {
+      const post = companyPosts.find(p => String(p.id) === String(postId));
+      if (!post) return;
+
+      document.getElementById('viewPostJobType').innerText = post.job_type || 'งานประจำ';
+      document.getElementById('viewPostHeadcount').innerText = `รับ ${post.headcount || 1} อัตรา`;
+      document.getElementById('viewPostCreatedAt').innerText = post.created_at
+        ? `ลงเมื่อ ${new Date(post.created_at).toLocaleString('th-TH')}`
+        : '-';
+      document.getElementById('viewPostTitle').innerText = post.title || post.position || 'ไม่ระบุตำแหน่ง';
+      document.getElementById('viewPostSalary').innerText = post.salary || '-';
+      document.getElementById('viewPostLocation').innerText = post.location || '-';
+      document.getElementById('viewPostCompany').innerText = post.company_name || (activeCompany ? activeCompany.company_name : (individualProfile ? individualProfile.name : '-'));
+      document.getElementById('viewPostPoster').innerText = post.posted_by_email || (post.phone ? `📞 ${post.phone}` : (post.line_user_id || '-'));
+      document.getElementById('viewPostDescription').innerText = post.description || '-';
+
+      const benefitsSection = document.getElementById('viewPostBenefitsSection');
+      const benefitsTable = document.getElementById('viewPostBenefitsTable');
+      const benefits = Array.isArray(post.benefits_snapshot) ? post.benefits_snapshot : [];
+
+      if (benefits.length > 0) {
+        benefitsSection.classList.remove('hidden');
+        benefitsTable.innerHTML = `
+          <table class="w-full text-left text-[11px]">
+            <tbody class="divide-y divide-emerald-100">
+              ${benefits.map(b => `
+                <tr>
+                  <td class="py-1.5 px-3 font-semibold text-slate-800">${b.title || '-'}</td>
+                  <td class="py-1.5 px-3 text-slate-600">${b.detail || '-'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } else {
+        benefitsSection.classList.add('hidden');
+        benefitsTable.innerHTML = '';
+      }
+
+      const editBtn = document.getElementById('btnViewEditPost');
+      if (myPermissions.can_edit_post) {
+        editBtn.classList.remove('hidden');
+        editBtn.onclick = function() {
+          closeViewPostModal();
+          openEditPostModal(post.id);
+        };
+      } else {
+        editBtn.classList.add('hidden');
+      }
+
+      document.getElementById('viewPostModal').classList.remove('hidden');
+    }
+
+    function closeViewPostModal() {
+      document.getElementById('viewPostModal').classList.add('hidden');
+    }
+
+    function openPostModal() {
+      if (!myPermissions.can_add_post) return;
+      document.getElementById('editPostId').value = '';
+      document.getElementById('postModalTitle').innerText = '➕ ลงประกาศรับสมัครงาน / จ้างเหมา';
+      document.getElementById('postPosition').value = '';
+      document.getElementById('postSalary').value = '';
+      document.getElementById('postLocation').value = activeCompany ? (activeCompany.address_text || '') : '';
+      document.getElementById('postDescription').value = '';
+
+      renderCompanyBenefitsInModal();
+      document.getElementById('postJobModal').classList.remove('hidden');
+    }
+
+    function openEditPostModal(postId) {
+      if (!myPermissions.can_edit_post) return;
+      const post = companyPosts.find(p => String(p.id) === String(postId));
+      if (!post) return;
+
+      document.getElementById('editPostId').value = post.id;
+      document.getElementById('postModalTitle').innerText = '✏️ แก้ไขประกาศรับสมัครงาน';
+      document.getElementById('postJobType').value = post.job_type || 'งานประจำ';
+      document.getElementById('postHeadcount').value = post.headcount || 1;
+      document.getElementById('postPosition').value = post.position || post.title || '';
+      document.getElementById('postSalary').value = post.salary || '';
+      document.getElementById('postLocation').value = post.location || '';
+      document.getElementById('postDescription').value = post.description || '';
+
+      renderCompanyBenefitsInModal();
+      document.getElementById('postJobModal').classList.remove('hidden');
+    }
+
+    function renderCompanyBenefitsInModal() {
+      const box = document.getElementById('companyBenefitsPreviewBox');
+      const preview = document.getElementById('postBenefitsTablePreview');
+      const benefits = (activeCompany && Array.isArray(activeCompany.benefits_list)) ? activeCompany.benefits_list : [];
+
+      if (benefits.length === 0) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      box.classList.remove('hidden');
+      preview.innerHTML = `
+        <table class="w-full text-left text-[11px]">
+          <tbody class="divide-y divide-emerald-100">
+            ${benefits.map(b => `
+              <tr>
+                <td class="py-1.5 px-2.5 font-semibold text-slate-800">${b.title}</td>
+                <td class="py-1.5 px-2.5 text-slate-600">${b.detail || '-'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function closePostModal() {
+      document.getElementById('postJobModal').classList.add('hidden');
+    }
+
+    async function submitJobPost(e) {
+      e.preventDefault();
+      const editId = document.getElementById('editPostId').value;
+      const btn = document.getElementById('btnSubmitPost');
+      btn.disabled = true;
+
+      try {
+        const selectedJobType = document.getElementById('postJobType').value;
+        const mappedPostType = selectedJobType.includes('จ้างเหมา') ? 'contract' : 'job';
+        const positionText = document.getElementById('postPosition').value.trim();
+
+        const payload = {
+          post_type: mappedPostType,
+          title: positionText,
+          position: positionText,
+          company_id: entityType === 'corporate' ? activeCompany.id : null,
+          line_user_id: entityType === 'individual' ? accountIdentifier : null,
+          poster_entity_type: entityType,
+          posted_by_email: entityType === 'corporate' ? currentUserEmail : null,
+          company_name: activeCompany
+            ? activeCompany.company_name
+            : (individualProfile ? individualProfile.name : document.getElementById('empDisplayName').innerText),
+          phone: activeCompany
+            ? activeCompany.phone_number
+            : (individualProfile ? individualProfile.phone : ''),
+          job_type: selectedJobType,
+          headcount: Number(document.getElementById('postHeadcount').value) || 1,
+          salary: document.getElementById('postSalary').value.trim(),
+          location: document.getElementById('postLocation').value.trim(),
+          description: document.getElementById('postDescription').value.trim(),
+          benefits_snapshot: activeCompany ? (activeCompany.benefits_list || []) : []
+        };
+
+        if (editId) {
+          const { error } = await supabaseClient.from('employer').update(payload).eq('id', editId);
+          if (error) throw error;
+        } else {
+          const { error } = await supabaseClient.from('employer').insert(payload);
+          if (error) throw error;
+        }
+
+        closePostModal();
+        await refreshAllData();
+        switchMainTab('posts');
+        alert(editId ? "✅ แก้ไขประกาศเรียบร้อยแล้ว!" : "🎉 ลงประกาศรับสมัครงานเรียบร้อยแล้ว!");
+      } catch (err) {
+        alert("เกิดข้อผิดพลาด: " + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deleteJobPost(postId) {
+      if (!myPermissions.can_delete_post) return;
+      if (!confirm("ยืนยันการลบประกาศงานนี้ถาวรใช่หรือไม่?")) return;
+
+      await supabaseClient.from('employer').delete().eq('id', postId);
+      await refreshAllData();
+    }
+
+    function openTopupModal() {
+      if (!myPermissions.can_use_coin) return;
+      document.getElementById('topupModal').classList.remove('hidden');
+    }
+
+    function closeTopupModal() {
+      document.getElementById('topupModal').classList.add('hidden');
+    }
+
+    function selectCorpTopupPack(baht, coins) {
+      selectedCorpTopupBaht = baht;
+      selectedCorpTopupCoins = coins;
+      document.querySelectorAll('.corp-pack-btn').forEach(b => {
+        b.className = "corp-pack-btn border border-slate-200 p-2.5 rounded-xl";
+      });
+      document.getElementById(`corp-pack-${baht}`).className = "corp-pack-btn border-2 border-emerald-600 bg-emerald-50 p-2.5 rounded-xl";
+      document.getElementById('corpTopupBahtText').innerText = baht;
+      document.getElementById('corpTopupCoinText').innerText = coins;
+      document.getElementById('corpTopupQrImg').src = `https://promptpay.io/0937924888/${baht}.png`;
+    }
+
+    async function verifyAndTopupCorpSlip() {
+      const fileInput = document.getElementById('corpSlipFileInput');
+      if (!fileInput.files || fileInput.files.length === 0) {
+        alert("⚠️ กรุณาแนบรูปสลิปโอนเงินก่อนกดตรวจสอบครับ");
+        return;
+      }
+
+      if (!MAKE_SLIP_WEBHOOK_URL || MAKE_SLIP_WEBHOOK_URL.includes("วาง_MAKE_WEBHOOK_URL")) {
+        alert("⚠️ ยังไม่ได้ตั้งค่า MAKE_SLIP_WEBHOOK_URL ในโค้ดครับ");
+        return;
+      }
+
+      const btn = document.getElementById('btnVerifyCorpSlip');
+      btn.disabled = true;
+      btn.innerText = "🤖 กำลังส่งสลิปไปตรวจสอบ...";
+
+      try {
+        const formData = new FormData();
+        formData.append('slip_file', fileInput.files[0]);
+        formData.append('account_identifier', String(accountIdentifier));
+        formData.append('source_portal', 'employer_portal');
+        formData.append('entity_type', entityType);
+        formData.append('expected_baht', String(selectedCorpTopupBaht));
+        formData.append('coins_to_add', String(selectedCorpTopupCoins));
+
+        const res = await fetch(MAKE_SLIP_WEBHOOK_URL, {
+          method: 'POST',
+          body: formData
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.message || "สลิปไม่ผ่านการตรวจสอบ หรือยอดเงิน/ผู้รับไม่ถูกต้อง");
+        }
+
+        closeTopupModal();
+        fileInput.value = '';
+        await refreshAllData();
+        alert(`🎉 ${data.message || `เติม ${selectedCorpTopupCoins} Coins เข้ากระเป๋าเรียบร้อยแล้ว!`}`);
+      } catch (err) {
+        alert("❌ ตรวจสอบสลิปไม่สำเร็จ: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "🤖 ตรวจสอบสลิป & รับ Coin";
+      }
+    }
+
+    async function verifyAndTopupMyPostSlip({ file, lineUserId, expectedBaht, creditsToAdd }) {
+      if (!file) {
+        throw new Error("กรุณาแนบรูปสลิปโอนเงินก่อนกดตรวจสอบครับ");
+      }
+
+      const formData = new FormData();
+      formData.append('slip_file', file);
+      formData.append('account_identifier', String(lineUserId));
+      formData.append('source_portal', 'my_post');
+      formData.append('entity_type', 'individual');
+      formData.append('expected_baht', String(expectedBaht));
+      formData.append('coins_to_add', String(creditsToAdd));
+
+      const res = await fetch(MAKE_SLIP_WEBHOOK_URL, {
+        method: 'POST',
+        body: formData
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.message || "สลิปไม่ผ่านการตรวจสอบ หรือยอดเงิน/ผู้รับไม่ถูกต้อง");
+      }
+      return data;
+    }
+
+    async function createDemoApplication() {
+      let targetPost = companyPosts[0];
+
+      if (!targetPost) {
+        const { data: anyPost } = await supabaseClient
+          .from('employer')
+          .select('id, position, title')
+          .limit(1)
+          .maybeSingle();
+        targetPost = anyPost;
+      }
+
+      if (!targetPost || !targetPost.id) {
+        alert("⚠️ กรุณาสร้างประกาศงานอย่างน้อย 1 รายการก่อนจำลองผู้สมัครครับ");
+        return;
+      }
+
+      const demoResumeId = crypto.randomUUID();
+
+      const { error } = await supabaseClient.from('job_applications').insert({
+        job_id: targetPost.id,
+        job_post_id: targetPost.id,
+        job_source: 'employer',
+        company_id: entityType === 'corporate' ? activeCompany.id : null,
+        resume_id: demoResumeId,
+        worker_line_id: 'U_DEMO_WORKER_001',
+        worker_name: 'สมชาย ใจดี (ผู้สมัครทดสอบ)',
+        worker_position: targetPost.position || targetPost.title || 'พนักงานขาย / ธุรการ',
+        worker_skills: 'ขายของหน้าร้าน, ใช้คอมพิวเตอร์พื้นฐาน, ขับรถยนต์ได้',
+        worker_experience: '2 ปี',
+        worker_phone: '0891234567',
+        worker_line_contact: 'somchai_vwork',
+        worker_email: 'somchai.test@example.com',
+        cover_note: 'พร้อมเริ่มงานทันทีครับ บ้านอยู่ใกล้พื้นที่ทำงาน'
+      });
+
+      if (error) {
+        alert("สร้างข้อมูลทดสอบไม่สำเร็จ: " + error.message);
+      } else {
+        await refreshAllData();
+      }
+    }
+
+    function switchMainTab(tab) {
+      document.getElementById('tabBtnApps').className = tab === 'apps' ? "py-2.5 rounded-lg bg-slate-900 text-white transition flex items-center justify-center gap-1" : "py-2.5 rounded-lg text-slate-600 hover:bg-slate-50 transition flex items-center justify-center gap-1";
+      document.getElementById('tabBtnPosts').className = tab === 'posts' ? "py-2.5 rounded-lg bg-slate-900 text-white transition" : "py-2.5 rounded-lg text-slate-600 hover:bg-slate-50 transition";
+      document.getElementById('tabBtnWallet').className = tab === 'wallet' ? "py-2.5 rounded-lg bg-slate-900 text-white transition" : "py-2.5 rounded-lg text-slate-600 hover:bg-slate-50 transition";
+
+      document.getElementById('sectionApps').classList.toggle('hidden', tab !== 'apps');
+      document.getElementById('sectionPosts').classList.toggle('hidden', tab !== 'posts');
+      document.getElementById('sectionWallet').classList.toggle('hidden', tab !== 'wallet');
+    }
+  </script>
+</body>
+</html>
